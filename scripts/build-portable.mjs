@@ -133,15 +133,18 @@ function ensureEngine() {
   if (installed !== ENGINE_VERSION) {
     rmSync(join(ENGINE_CACHE, 'node_modules'), { recursive: true, force: true });
     log(`Installing bundled skills@${ENGINE_VERSION}`);
-    run('npm', [
-      'install',
-      '--omit=dev',
-      '--ignore-scripts',
-      '--no-audit',
-      '--no-fund',
-      '--prefix',
-      ENGINE_CACHE,
-    ]);
+    // `npm run` exports its own config as npm_config_* variables. An inherited
+    // npm_config_allow_scripts counts as a CLI flag for the inner npm, which
+    // rejects it in a project-scoped install (EALLOWSCRIPTS), so this install
+    // runs without the outer npm's config; ~/.npmrc is still read.
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith('npm_config_'))
+    );
+    run(
+      'npm',
+      ['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', ENGINE_CACHE],
+      { env }
+    );
   }
   const cli = join(ENGINE_CACHE, 'node_modules', 'skills', 'bin', 'cli.mjs');
   if (!existsSync(cli)) fail('bundled skills engine is missing bin/cli.mjs');
