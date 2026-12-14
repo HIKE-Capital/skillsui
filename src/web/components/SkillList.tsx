@@ -7,6 +7,8 @@ import { AlertIcon, ExternalIcon, RefreshIcon, TrashIcon } from './Icons.js';
 interface SkillListProps {
   t: Translate;
   skills: InstalledSkill[];
+  /** Names of skills in this list that have an available update. */
+  outdated: Set<string>;
   loading: boolean;
   filter: string;
   onUpdate: (skill: InstalledSkill) => void;
@@ -143,6 +145,7 @@ function SkillMark({ tone, initial, icon }: { tone: string; initial: string; ico
 export function SkillList({
   t,
   skills,
+  outdated,
   loading,
   filter,
   onUpdate,
@@ -257,6 +260,9 @@ export function SkillList({
                   <div className="skill-body">
                     <div className="skill-title-line">
                       <h3 className="skill-name">{skill.name}</h3>
+                      {outdated.has(skill.name) ? (
+                        <span className="badge badge--update">{t('updates.outdated')}</span>
+                      ) : null}
                       {missing ? (
                         <span className="badge badge--danger">
                           <AlertIcon size={13} />
@@ -287,18 +293,8 @@ export function SkillList({
                           {t('agents.more', { n: hiddenAgents })}
                         </span>
                       ) : null}
-                      {skill.sourceType ? (
-                        <span className="skill-source-type">
-                          {skill.sourceType === 'well-known'
-                            ? t('source.wellKnown')
-                            : skill.sourceType === 'github'
-                              ? 'GitHub'
-                              : skill.sourceType === 'download'
-                                ? t('source.http')
-                                : skill.sourceType === 'local'
-                                  ? t('source.local')
-                                  : skill.sourceType}
-                        </span>
+                      {skill.shared ? (
+                        <span className="agent-chip">{t('agents.shared')}</span>
                       ) : null}
                       {updated ? <span className="skill-time">{updated}</span> : null}
                     </div>

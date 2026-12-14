@@ -22,6 +22,7 @@ import {
   patchConfig,
   removeRecentProject,
   resolveProjectPath,
+  scopeKey,
 } from './config.js';
 import { AppError } from './errors.js';
 import {
@@ -369,6 +370,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     for (const project of config.recentProjects) {
       if (isProjectDir(project.path)) scopes.push(['project', project.path]);
     }
+    // The scope on screen is checked first; the rest of the sidebar follows.
+    const active = scopeKey(config.activeScope, config.activeProject);
+    scopes.sort(
+      (a, b) => Number(scopeKey(b[0], b[1]) === active) - Number(scopeKey(a[0], a[1]) === active)
+    );
     return { scopes: scopes.map(([scope, path]) => updateStatus(scope, path)) };
   });
 

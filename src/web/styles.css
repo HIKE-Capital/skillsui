@@ -252,8 +252,7 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
-/* Number of skills with an available update in a scope. */
-.rail-badge,
+/* Number of skills with an available update, on the topbar button. */
 .btn-badge {
   display: inline-flex;
   align-items: center;
@@ -269,11 +268,15 @@ button:disabled {
   line-height: 1;
 }
 
-/* In the row's third column, clear of the remove button at the right edge. */
-.rail-project .rail-badge {
-  margin-right: 22px;
+/* A scope in the sidebar has updates: a small dot, not a count. Its tooltip
+   names the skills. */
+.rail-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--jade);
 }
-
 
 .rail-section {
   margin: 22px 8px 8px;
@@ -307,7 +310,7 @@ button:disabled {
 .rail-project {
   position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-columns: 18px minmax(0, 1fr);
   gap: 9px;
   align-items: center;
   width: 100%;
@@ -343,7 +346,18 @@ button:disabled {
   min-width: 0;
 }
 
+/* The update dot sits at the right end of the name line, so the path
+   subtitle keeps the full width. */
+.rail-project-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .rail-project-name {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
@@ -630,6 +644,12 @@ button:disabled {
   background: var(--danger-soft);
   border: 1px solid var(--danger-line);
   color: var(--danger);
+}
+
+.badge--update {
+  background: var(--jade-soft);
+  border: 1px solid var(--jade-line);
+  color: var(--jade);
 }
 
 /* ── Source bar ────────────────────────────────────────────────────── */
@@ -1011,11 +1031,6 @@ button:disabled {
   color: var(--ink-faint);
 }
 
-.skill-source-type {
-  font-size: 10.5px;
-  color: var(--ink-faint);
-}
-
 .skill-time {
   font-size: 10.5px;
   color: var(--ink-faint);
@@ -1215,28 +1230,6 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.source-kind {
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-
-.source-kind--well-known {
-  background: var(--jade-soft);
-  color: var(--jade);
-}
-
-.source-kind--github {
-  background: var(--paper-deep);
-  color: var(--ink-soft);
-}
-
-.source-kind--http {
-  background: var(--amber-soft);
-  color: var(--amber);
 }
 
 .modal-body {

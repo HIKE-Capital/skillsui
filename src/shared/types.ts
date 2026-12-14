@@ -7,6 +7,8 @@ export type Locale = 'zh-CN' | 'en';
 export interface RecentProject {
   path: string;
   name: string;
+  /** The path without its last segment; `name` is that segment. */
+  parentPath: string;
   lastOpened: string;
 }
 
@@ -38,7 +40,10 @@ export interface AgentInfo {
   displayName: string;
   projectDir: string;
   globalDir: string | null;
+  /** Reads the shared `.agents/skills` directory in a project. */
   universal: boolean;
+  /** Reads the shared `~/.agents/skills` directory in global scope. */
+  universalGlobal: boolean;
   supportsGlobal: boolean;
   detected: boolean;
 }
@@ -49,6 +54,8 @@ export interface InstalledSkill {
   path: string | null;
   scope: Scope;
   agents: string[];
+  /** The skill is in the shared `.agents/skills` directory that universal agents read. */
+  shared: boolean;
   agentKeys: string[];
   source: string | null;
   sourceUrl: string | null;
@@ -101,8 +108,8 @@ export interface UpdateCheckStatus {
   error: string | null;
 }
 
-/** Key of a scope in an update-status map; mirrors the server's `scopeKey`. */
-export function updateScopeKey(scope: Scope, projectPath: string | null): string {
+/** Key of a scope in maps and record ids; the server and the web share it. */
+export function scopeKey(scope: Scope, projectPath: string | null): string {
   return scope === 'global' ? 'global' : `project:${projectPath ?? ''}`;
 }
 

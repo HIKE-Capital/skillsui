@@ -17,16 +17,15 @@ import {
   type GithubInstallRecord,
 } from '../config.js';
 import { AppError } from '../errors.js';
-import { skillsuiHome } from '../paths.js';
 import { agentExists } from './agent-service.js';
-import { runCli, type CliResult } from './cli.js';
+import { cwdFor, runCli, scopeArgs, type CliResult } from './cli.js';
 import { getGitInfo } from './git.js';
 import { fetchHttpMeta } from './http-meta.js';
 import { invalidateIconForSource } from './icons.js';
 import type { JobContext } from './jobs.js';
-import { listInstalledSkills } from './list.js';
+import { dropLockOwnedRecords, listInstalledSkills } from './list.js';
 import { parseGithubInput, standardGithubSource } from './sources.js';
-import { invalidateUpdateCheck, noteRemoved, noteUpdated } from './update-check.js';
+import { forgetOutdated, invalidateUpdateCheck } from './update-check.js';
 
 function requireProject(scope: Scope, projectPath: string | null): string | null {
   if (scope === 'global') return null;
@@ -35,16 +34,6 @@ function requireProject(scope: Scope, projectPath: string | null): string | null
     throw new AppError('PROJECT_NOT_FOUND', `项目文件夹不存在：${projectPath}`);
   }
   return projectPath;
-}
-
-function cwdFor(scope: Scope, projectPath: string | null): string {
-  return scope === 'project' ? projectPath! : skillsuiHome();
-}
-
-function scopeArgs(scope: Scope, mode: 'add' | 'update' | 'check' = 'add'): string[] {
-  if (scope === 'global') return ['-g'];
-  if (mode === 'add') return [];
-  return ['-p'];
 }
 
 async function validateInstall(request: InstallRequest): Promise<void> {
@@ -168,14 +157,10 @@ export async function installSkills(
   const installed = request.skills.filter((name) => installedNames.has(name));
   // A lock `source` means the official CLI owns the skill. Since skills 1.8.0
   // that includes direct downloads, so a Skillsui record is only needed for
-  // installs the CLI does not lock (made by an older engine).
-  const lockOwned = new Set(listed.skills.filter((skill) => skill.source).map((skill) => skill.name));
+  // installs the CLI does not lock (made by an older engine). Any stale record
+  // for a locked skill goes, so the lock stays the single source of truth.
+  const lockOwned = dropLockOwnedRecords(request.scope, projectPath, listed.skills);
   const unlocked = installed.filter((name) => !lockOwned.has(name));
-
-  // Drop any stale Skillsui record so the lock stays the single source of truth.
-  for (const name of installed) {
-    if (lockOwned.has(name)) removeGithubInstall(makeGithubId(request.scope, projectPath, name));
-  }
 
   if (!usedStandard && (request.kind === 'github' || request.kind === 'http') && unlocked.length > 0) {
     const meta = await fetchHttpMeta(directSource);
@@ -260,7 +245,7 @@ export async function removeSkills(
       result.combined.slice(-8000)
     );
   }
-  noteRemoved(request.scope, projectPath, removed);
+  forgetOutdated(request.scope, projectPath, removed);
   return { removed, failed };
 }
 
@@ -391,21 +376,17 @@ export async function updateSkills(
 
   // Drop stale records for skills the official lock already owns.
   const allRecords = listGithubInstalls(request.scope, projectPath);
-  for (const record of allRecords) {
-    if (byName.get(record.name)?.managedBy === 'cli') {
-      removeGithubInstall(record.id);
-    }
-  }
-  const records = allRecords.filter((record) => {
-    if (byName.get(record.name)?.managedBy === 'cli') return false;
-    return names.length > 0 ? names.includes(record.name) : true;
-  });
+  const lockOwned = dropLockOwnedRecords(request.scope, projectPath, listed.skills);
+  const records = allRecords.filter(
+    (record) =>
+      !lockOwned.has(record.name) && (names.length > 0 ? names.includes(record.name) : true)
+  );
 
   if (names.length === 0 || cliNames.length > 0) {
     const args = [
       'update',
       ...(names.length > 0 ? cliNames : []),
-      ...scopeArgs(request.scope, 'update'),
+      ...scopeArgs(request.scope, true),
       '-y',
     ];
     ctx.log(`更新官方管理的技能${names.length > 0 ? `：${cliNames.join(', ')}` : ''}`, 'system');
@@ -440,16 +421,13 @@ export async function updateSkills(
     // A re-added record may now be locked by the CLI (direct downloads are
     // locked since skills 1.8.0); the lock then owns it.
     const after = await listInstalledSkills(request.scope, projectPath);
-    const lockedAfter = new Set(after.skills.filter((skill) => skill.source).map((skill) => skill.name));
-    for (const record of listGithubInstalls(request.scope, projectPath)) {
-      if (lockedAfter.has(record.name)) removeGithubInstall(record.id);
-    }
+    dropLockOwnedRecords(request.scope, projectPath, after.skills);
   }
 
   // Keep the cached "can be updated" list honest. After a failure the list may
   // be wrong either way, so let the next read check the scope again.
   if (failed.length > 0) invalidateUpdateCheck(request.scope, projectPath);
-  else noteUpdated(request.scope, projectPath, updated);
+  else forgetOutdated(request.scope, projectPath, updated);
 
   return { updated, failed };
 }

@@ -2,14 +2,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { InstalledSkill, Scope } from '../../shared/types.js';
-import {
-  listGithubInstalls,
-  loadConfig,
-  scopeKey,
-} from '../config.js';
-import { skillsuiHome } from '../paths.js';
-import { agentKeysByDisplayName } from './agent-service.js';
-import { runCliCapture } from './cli.js';
+import { listGithubInstalls, removeGithubInstall } from '../config.js';
+import { agentsByDisplayName } from './agent-service.js';
+import { cwdFor, runCliCapture, scopeArgs } from './cli.js';
 
 interface RawListEntry {
   name: string;
@@ -108,6 +103,22 @@ export interface ListResult {
   warnings: string[];
 }
 
+/**
+ * Remove Skillsui records for skills the official lock owns (it has a `source`
+ * for them). Returns their names.
+ */
+export function dropLockOwnedRecords(
+  scope: Scope,
+  projectPath: string | null,
+  skills: InstalledSkill[]
+): Set<string> {
+  const lockOwned = new Set(skills.filter((skill) => skill.source).map((skill) => skill.name));
+  for (const record of listGithubInstalls(scope, projectPath)) {
+    if (lockOwned.has(record.name)) removeGithubInstall(record.id);
+  }
+  return lockOwned;
+}
+
 export async function listInstalledSkills(
   scope: Scope,
   projectPath: string | null
@@ -115,11 +126,8 @@ export async function listInstalledSkills(
   if (scope === 'project' && !projectPath) {
     throw new Error('请先选择一个项目。');
   }
-  const args = ['list', '--json'];
-  if (scope === 'global') args.push('-g');
-
-  const result = await runCliCapture(args, {
-    cwd: scope === 'project' ? projectPath! : skillsuiHome(),
+  const result = await runCliCapture(['list', '--json', ...scopeArgs(scope)], {
+    cwd: cwdFor(scope, projectPath),
     timeoutMs: 90_000,
   });
 
@@ -131,7 +139,14 @@ export async function listInstalledSkills(
   const metadata = listGithubInstalls(scope, projectPath);
   const metadataByName = new Map(metadata.map((record) => [record.name, record]));
   const lockTimestamps = scope === 'global' ? readGlobalLockTimestamps() : {};
-  const agentNameToKey = await agentKeysByDisplayName();
+  const agentsByName = await agentsByDisplayName();
+  // The CLI lists every detected agent that has the skill, including each
+  // agent reading the shared directory. Those are one target in this scope, so
+  // they collapse into a single `shared` flag for the UI.
+  const readsShared = (name: string) => {
+    const agent = agentsByName.get(name.toLowerCase());
+    return !!agent && (scope === 'global' ? agent.universalGlobal : agent.universal);
+  };
 
   const skills = raw.map((entry): InstalledSkill => {
     const record = metadataByName.get(entry.name);
@@ -154,11 +169,12 @@ export async function listInstalledSkills(
     if (!path || !exists) status = 'missing';
     else status = lockManaged ? 'tracked' : 'untracked';
 
+    const agentNames = entry.agents ?? [];
     const agentKeys =
       managedBy === 'skillsui' && record
         ? record.agents
-        : entry.agents
-            .map((name) => agentNameToKey.get(name.toLowerCase()))
+        : agentNames
+            .map((name) => agentsByName.get(name.toLowerCase())?.id)
             .filter((key): key is string => !!key);
 
     return {
@@ -166,7 +182,8 @@ export async function listInstalledSkills(
       description,
       path,
       scope: entry.scope ?? scope,
-      agents: entry.agents ?? [],
+      agents: agentNames.filter((name) => !readsShared(name)),
+      shared: agentNames.some(readsShared),
       agentKeys,
       source: entry.source,
       sourceUrl: entry.sourceUrl,

@@ -1,7 +1,8 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable } from 'node:stream';
-import { engineCliPath } from '../paths.js';
-import { AGENT_ENV_KEYS } from './env.js';
+import type { Scope } from '../../shared/types.js';
+import { engineCliPath, skillsuiHome } from '../paths.js';
+import { engineEnv } from './env.js';
 import { envWithGit, getGitInfo, type GitInfo } from './git.js';
 
 const ANSI_RE =
@@ -29,11 +30,22 @@ export interface CliResult {
   cancelled: boolean;
 }
 
+/** Working directory for a scope: the project, or the Skillsui home for global. */
+export function cwdFor(scope: Scope, projectPath: string | null): string {
+  return scope === 'project' ? projectPath! : skillsuiHome();
+}
+
+/**
+ * Scope flags for a CLI command: `-g` for global, `-p` for project when the
+ * command has no project default (`update`, `check`), nothing for `add`.
+ */
+export function scopeArgs(scope: Scope, explicitProject = false): string[] {
+  if (scope === 'global') return ['-g'];
+  return explicitProject ? ['-p'] : [];
+}
+
 function sanitizedEnv(extra?: Record<string, string | undefined>): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of AGENT_ENV_KEYS) delete env[key];
-  env.DISABLE_TELEMETRY = '1';
-  env.DO_NOT_TRACK = '1';
+  const env = engineEnv();
   env.NO_COLOR = '1';
   env.FORCE_COLOR = '0';
   env.TERM = 'dumb';

@@ -38,6 +38,20 @@ export function run(command, args, options = {}) {
   if (result.status !== 0) fail(`${command} exited with code ${result.status}`);
 }
 
+/**
+ * Environment for an inner `npm install`. `npm run` exports its own config as
+ * npm_config_* variables, and npm treats an inherited allow-scripts as a CLI
+ * flag, which it rejects in a project-scoped install (EALLOWSCRIPTS). Only
+ * that variable is dropped; registry, proxy and cache settings still pass.
+ */
+export function npmEnv() {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (/^npm_config_allow_scripts$/i.test(key)) delete env[key];
+  }
+  return env;
+}
+
 export function sha256(file) {
   const hash = createHash('sha256');
   hash.update(readFileSync(file));

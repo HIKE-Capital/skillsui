@@ -1,9 +1,11 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import type { AppConfig, RecentProject, Scope } from '../shared/types.js';
+import { scopeKey, type AppConfig, type RecentProject, type Scope } from '../shared/types.js';
 import { AppError } from './errors.js';
 import { configPath, ensureSkillsuiHome, githubStatePath } from './paths.js';
+
+export { scopeKey };
 
 export interface GithubInstallRecord {
   id: string;
@@ -75,7 +77,8 @@ export function loadConfig(): AppConfig {
             typeof p.name === 'string' &&
             typeof p.lastOpened === 'string'
         )
-        .slice(0, 30);
+        .slice(0, 30)
+        .map((p) => ({ ...p, parentPath: dirname(p.path) }));
     }
     if (typeof raw.activeProject === 'string') config.activeProject = raw.activeProject;
     if (Array.isArray(raw.lastAgents)) {
@@ -112,6 +115,7 @@ export function addRecentProject(input: string): AppConfig {
   const entry: RecentProject = {
     path,
     name: basename(path) || path,
+    parentPath: dirname(path),
     lastOpened: new Date().toISOString(),
   };
   const index = config.recentProjects.findIndex((p) => p.path === path);
@@ -161,10 +165,6 @@ export function resolveProjectPath(input: string): string {
     throw new AppError('PROJECT_NOT_FOUND', `文件夹不存在：${value}`, 400);
   }
   return value;
-}
-
-export function scopeKey(scope: Scope, projectPath: string | null): string {
-  return scope === 'global' ? 'global' : `project:${projectPath ?? ''}`;
 }
 
 export function makeGithubId(

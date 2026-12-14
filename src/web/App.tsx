@@ -7,7 +7,7 @@ import type {
   SourceScan,
   UpdateCheckStatus,
 } from '../shared/types.js';
-import { updateScopeKey } from '../shared/types.js';
+import { scopeKey } from '../shared/types.js';
 import { api, ApiError, subscribeJob, UnauthorizedError } from './api.js';
 import { AddProjectDialog } from './components/AddProjectDialog.js';
 import { InstallSheet, type InstallSelection } from './components/InstallSheet.js';
@@ -27,13 +27,16 @@ import { Wordmark } from './components/Wordmark.js';
 import { SkillList } from './components/SkillList.js';
 import { SourceBar } from './components/SourceBar.js';
 import { Toast, type ToastState } from './components/Toast.js';
-import { resolveLocale, translate, type Locale } from './i18n.js';
+import { outdatedTitle, resolveLocale, translate, type Locale } from './i18n.js';
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error) return error.message;
   return String(error);
 }
+
+/** Stable empty list for scopes the update check has not reported on. */
+const NO_OUTDATED: string[] = [];
 
 /**
  * Recent projects are sorted once when the page loads. Selecting a project
@@ -187,7 +190,7 @@ export function App() {
       const result = await api.updates();
       const next: Record<string, UpdateCheckStatus> = {};
       for (const status of result.scopes) {
-        next[updateScopeKey(status.scope, status.projectPath)] = status;
+        next[scopeKey(status.scope, status.projectPath)] = status;
       }
       setUpdates(next);
     } catch {
@@ -506,6 +509,10 @@ export function App() {
     );
   }, [skills, filter]);
 
+  /** Skills in the active scope that the last check found an update for. */
+  const outdated = updates[scopeKey(scope, projectPath)]?.outdated ?? NO_OUTDATED;
+  const outdatedNames = useMemo(() => new Set(outdated), [outdated]);
+
   if (unauthorized) {
     return <AccessScreen locale={fallbackLocale} />;
   }
@@ -525,7 +532,7 @@ export function App() {
 
   const pageTitle = scope === 'global' ? t('nav.global') : (currentProject?.name ?? t('nav.projects'));
   const pageSub = scope === 'global' ? t('nav.globalHint') : (projectPath ?? t('scope.projectHint'));
-  const activeUpdates = updates[updateScopeKey(scope, projectPath)]?.outdated.length ?? 0;
+  const activeUpdates = outdated.length;
 
   return (
     <div className="app">
@@ -561,7 +568,7 @@ export function App() {
               <RefreshIcon size={16} />
               {t('actions.updateAll')}
               {activeUpdates > 0 ? (
-                <span className="btn-badge" title={t('updates.available', { n: activeUpdates })}>
+                <span className="btn-badge" title={outdatedTitle(t, outdated)}>
                   {activeUpdates}
                 </span>
               ) : null}
@@ -625,6 +632,7 @@ export function App() {
             <SkillList
               t={t}
               skills={filteredSkills}
+              outdated={outdatedNames}
               loading={skillsLoading && skills.length === 0}
               filter={filter}
               onUpdate={(skill) => void runUpdate([skill.name])}

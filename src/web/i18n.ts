@@ -21,7 +21,9 @@ const zh = {
   'installed.refresh': '刷新列表',
   'installed.noMatch': '没有匹配的 skill',
   'actions.updateAll': '全部更新',
-  'updates.available': '{n} 个 skill 可更新',
+  'updates.outdated': '可更新',
+  'updates.availableNames': '{n} 个 skill 可更新：{names}',
+  'updates.nameSeparator': '、',
   'actions.update': '更新',
   'actions.remove': '卸载',
   'actions.cancel': '取消',
@@ -130,12 +132,8 @@ const zh = {
   'common.minutesAgo': '{n} 分钟前',
   'common.hoursAgo': '{n} 小时前',
   'common.daysAgo': '{n} 天前',
-  'source.wellKnown': '标准来源',
-  'source.github': 'GitHub',
-  'source.http': '直链',
-  'source.untracked': '未记录来源',
-  'source.managed': 'Skillsui 记录',
-  'source.local': '本地',
+  'source.untracked': '来源未记录',
+  'source.managed': '由 Skillsui 记录',
   'agents.more': '还有 {n} 个',
   'agents.shared': '共享',
   'status.missing': '文件缺失',
@@ -168,7 +166,9 @@ const en: Record<MessageKey, string> = {
   'installed.refresh': 'Refresh list',
   'installed.noMatch': 'No matching skills',
   'actions.updateAll': 'Update all',
-  'updates.available': '{n} skills can be updated',
+  'updates.outdated': 'Update available',
+  'updates.availableNames': '{n} skills can be updated: {names}',
+  'updates.nameSeparator': ', ',
   'actions.update': 'Update',
   'actions.remove': 'Remove',
   'actions.cancel': 'Cancel',
@@ -280,12 +280,8 @@ const en: Record<MessageKey, string> = {
   'common.minutesAgo': '{n} min ago',
   'common.hoursAgo': '{n} hr ago',
   'common.daysAgo': '{n} days ago',
-  'source.wellKnown': 'Standard source',
-  'source.github': 'GitHub',
-  'source.http': 'Direct link',
-  'source.untracked': 'Untracked source',
-  'source.managed': 'Skillsui managed',
-  'source.local': 'Local',
+  'source.untracked': 'Source not recorded',
+  'source.managed': 'Recorded by Skillsui',
   'agents.more': '+{n} more',
   'agents.shared': 'Shared',
   'status.missing': 'Files missing',
@@ -325,3 +321,13 @@ export type Translate = (
   params?: Record<string, string | number>
 ) => string;
 export type { MessageKey };
+
+/** Tooltip for an update-count badge: how many skills can be updated, and which. */
+export function outdatedTitle(t: Translate, names: readonly string[]): string {
+  const MAX_NAMES = 8;
+  const shown = names.slice(0, MAX_NAMES).join(t('updates.nameSeparator'));
+  return t('updates.availableNames', {
+    n: names.length,
+    names: names.length > MAX_NAMES ? `${shown}…` : shown,
+  });
+}

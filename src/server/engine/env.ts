@@ -12,12 +12,19 @@ export const AGENT_ENV_KEYS = [
   'CURSOR_TRACE_ID',
 ] as const;
 
+/** A copy of `source` without the agent-environment variables, telemetry off. */
+export function engineEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...source };
+  for (const key of AGENT_ENV_KEYS) delete env[key];
+  env.DISABLE_TELEMETRY = '1';
+  env.DO_NOT_TRACK = '1';
+  return env;
+}
+
 /**
  * Apply the engine environment to this process. Call once at startup, before
  * any engine call: the programmatic API reads `process.env` directly.
  */
 export function sanitizeProcessEnv(): void {
-  for (const key of AGENT_ENV_KEYS) delete process.env[key];
-  process.env.DISABLE_TELEMETRY = '1';
-  process.env.DO_NOT_TRACK = '1';
+  Object.assign(process.env, engineEnv());
 }

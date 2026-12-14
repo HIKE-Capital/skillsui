@@ -1,6 +1,6 @@
 import type { AgentInfo, RecentProject, Scope, UpdateCheckStatus } from '../../shared/types.js';
-import { updateScopeKey } from '../../shared/types.js';
-import type { Translate } from '../i18n.js';
+import { scopeKey } from '../../shared/types.js';
+import { outdatedTitle, type Translate } from '../i18n.js';
 import {
   FolderIcon,
   GlobeIcon,
@@ -47,7 +47,7 @@ export function Sidebar({
   onRemoveProject,
   onOpenSettings,
 }: SidebarProps) {
-  const globalUpdates = updates.global?.outdated.length ?? 0;
+  const globalOutdated = updates[scopeKey('global', null)]?.outdated ?? [];
   return (
     <aside className="rail">
       <div className="rail-head">
@@ -66,10 +66,8 @@ export function Sidebar({
             <span className="rail-scope-title">{t('nav.global')}</span>
             <span className="rail-scope-hint">{t('nav.globalHint')}</span>
           </span>
-          {globalUpdates > 0 ? (
-            <span className="rail-badge" title={t('updates.available', { n: globalUpdates })}>
-              {globalUpdates}
-            </span>
+          {globalOutdated.length > 0 ? (
+            <span className="rail-dot" title={outdatedTitle(t, globalOutdated)} />
           ) : null}
         </button>
 
@@ -83,8 +81,8 @@ export function Sidebar({
           ) : (
             projects.map((project) => {
               const active = scope === 'project' && projectPath === project.path;
-              const projectUpdates =
-                updates[updateScopeKey('project', project.path)]?.outdated.length ?? 0;
+              const projectOutdated =
+                updates[scopeKey('project', project.path)]?.outdated ?? [];
               return (
                 <div key={project.path} className={`rail-project-wrap ${active ? 'is-active' : ''}`}>
                   <button
@@ -95,17 +93,14 @@ export function Sidebar({
                   >
                     {active ? <OpenFolderIcon size={17} /> : <FolderIcon size={17} />}
                     <span className="rail-project-body">
-                      <span className="rail-project-name">{projectLabel(project)}</span>
-                      <span className="rail-project-path">{project.path}</span>
-                    </span>
-                    {projectUpdates > 0 ? (
-                      <span
-                        className="rail-badge"
-                        title={t('updates.available', { n: projectUpdates })}
-                      >
-                        {projectUpdates}
+                      <span className="rail-project-name-row">
+                        <span className="rail-project-name">{projectLabel(project)}</span>
+                        {projectOutdated.length > 0 ? (
+                          <span className="rail-dot" title={outdatedTitle(t, projectOutdated)} />
+                        ) : null}
                       </span>
-                    ) : null}
+                      <span className="rail-project-path">{project.parentPath}</span>
+                    </span>
                   </button>
                   <button
                     type="button"

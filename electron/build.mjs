@@ -12,7 +12,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, r
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { NODE_VERSION, copyDir, copyFile, fail, log, run, stageResources } from '../scripts/lib/stage.mjs';
+import { NODE_VERSION, copyDir, copyFile, fail, log, npmEnv, run, stageResources } from '../scripts/lib/stage.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -65,7 +65,7 @@ ensureIcon();
 
 if (!existsSync(join(HERE, 'node_modules', 'electron', 'dist'))) {
   log('installing electron + electron-builder (first run only)');
-  runHere('npm', ['install', '--no-audit', '--no-fund']);
+  runHere('npm', ['install', '--no-audit', '--no-fund'], { env: npmEnv() });
 }
 
 if (!existsSync(join(ROOT, 'dist', 'server', 'index.mjs'))) {

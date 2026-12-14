@@ -6,12 +6,12 @@ import {
   writeJsonAtomic,
   type GithubInstallRecord,
 } from '../config.js';
-import { skillsuiHome, updateStatePath } from '../paths.js';
-import { firstErrorLine, runCliCapture, stripAnsi } from './cli.js';
+import { updateStatePath } from '../paths.js';
+import { cwdFor, firstErrorLine, runCliCapture, scopeArgs, stripAnsi } from './cli.js';
 import { fetchHttpMeta } from './http-meta.js';
 
 /** A scope is checked again automatically once its last check is this old. */
-export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+export const CHECK_INTERVAL_MS = 72 * 60 * 60 * 1000;
 
 /** Scopes are checked this many at a time; the rest wait their turn. */
 const MAX_CONCURRENT_CHECKS = 2;
@@ -80,8 +80,10 @@ export function isCheckStale(entry: { checkedAt: string } | null, now = Date.now
  * A legacy Skillsui-managed download counts as outdated only on evidence: a
  * different ETag, or a different Last-Modified when there is no ETag.
  */
-async function managedRecordChanged(record: GithubInstallRecord): Promise<boolean> {
-  const meta = await fetchHttpMeta(record.url);
+function recordChanged(
+  record: Pick<GithubInstallRecord, 'etag' | 'lastModified'>,
+  meta: { etag: string | null; lastModified: string | null }
+): boolean {
   if (record.etag && meta.etag) return record.etag !== meta.etag;
   if (record.lastModified && meta.lastModified) return record.lastModified !== meta.lastModified;
   return false;
@@ -91,8 +93,8 @@ async function runCheck(
   scope: Scope,
   projectPath: string | null
 ): Promise<{ outdated: string[]; error: string | null }> {
-  const result = await runCliCapture(['check', ...(scope === 'global' ? ['-g'] : ['-p'])], {
-    cwd: scope === 'project' ? projectPath! : skillsuiHome(),
+  const result = await runCliCapture(['check', ...scopeArgs(scope, true)], {
+    cwd: cwdFor(scope, projectPath),
     timeoutMs: CHECK_TIMEOUT_MS,
   });
   // Exit 1 only means "something to report" (updates, local changes, or a
@@ -101,8 +103,15 @@ async function runCheck(
     return { outdated: [], error: firstErrorLine(result) };
   }
   const outdated = parseCheckOutput(result.combined);
-  for (const record of listGithubInstalls(scope, projectPath)) {
-    if (await managedRecordChanged(record)) outdated.push(record.name);
+  // Skills from one source share its URL: one HEAD per URL, all at once.
+  const records = listGithubInstalls(scope, projectPath);
+  const urls = [...new Set(records.map((record) => record.url))];
+  const metas = new Map(
+    await Promise.all(urls.map(async (url) => [url, await fetchHttpMeta(url)] as const))
+  );
+  for (const record of records) {
+    const meta = metas.get(record.url);
+    if (meta && recordChanged(record, meta)) outdated.push(record.name);
   }
   return { outdated: [...new Set(outdated)], error: null };
 }
@@ -176,34 +185,30 @@ function markChanged(key: string): void {
   if (running.has(key)) changedDuringCheck.add(key);
 }
 
-/** Drop names that were just updated (`'*'` = update all) from the cached list. */
-export function noteUpdated(
+function editScope(
   scope: Scope,
   projectPath: string | null,
-  names: readonly string[]
+  edit: (entry: ScopeCheck) => void
 ): void {
   const key = scopeKey(scope, projectPath);
   const entry = loadState().scopes[key];
   if (!entry) return;
-  entry.outdated = names.includes('*')
-    ? []
-    : entry.outdated.filter((name) => !names.includes(name));
+  edit(entry);
   markChanged(key);
   saveState();
 }
 
-/** Drop names that were just removed from the cached list. */
-export function noteRemoved(
+/** Drop names that were just updated (`'*'` = update all) or removed from the cached list. */
+export function forgetOutdated(
   scope: Scope,
   projectPath: string | null,
   names: readonly string[]
 ): void {
-  const key = scopeKey(scope, projectPath);
-  const entry = loadState().scopes[key];
-  if (!entry) return;
-  entry.outdated = entry.outdated.filter((name) => !names.includes(name));
-  markChanged(key);
-  saveState();
+  editScope(scope, projectPath, (entry) => {
+    entry.outdated = names.includes('*')
+      ? []
+      : entry.outdated.filter((name) => !names.includes(name));
+  });
 }
 
 /** Forget a scope's result so the next read checks it again. */
