@@ -39,17 +39,31 @@ function agentPath(agent: AgentInfo, scope: Scope, projectPath: string | null): 
   return joinPath(projectPath, agent.projectDir);
 }
 
+/**
+ * The CLI's pseudo-agent for the canonical `.agents/skills` directory. Every
+ * universal agent installs there — the CLI ignores each one's own global
+ * directory — so the shared directory is one option, not one checkbox per
+ * agent. Ticking several of them wrote the same files.
+ */
+const SHARED_AGENT_KEY = 'universal';
+
+/** Replace any universal agent keys with the single shared-directory key. */
+function withSharedCollapsed(keys: string[], agents: AgentInfo[]): string[] {
+  const universal = new Set(agents.filter((agent) => agent.universal).map((agent) => agent.key));
+  const dedicated = keys.filter((key) => !universal.has(key));
+  return keys.some((key) => universal.has(key)) ? [SHARED_AGENT_KEY, ...dedicated] : dedicated;
+}
+
 function defaultAgentKeys(agents: AgentInfo[], scope: Scope, lastAgents: string[]): string[] {
   const selectable = agents.filter((agent) => scope === 'global' || agent.supportsGlobal);
   const keys = new Set(selectable.map((agent) => agent.key));
   const fromLast = lastAgents.filter((key) => keys.has(key));
-  if (fromLast.length > 0) return fromLast;
+  if (fromLast.length > 0) return withSharedCollapsed(fromLast, agents);
   const detected = selectable.filter((agent) => agent.detected).map((agent) => agent.key);
-  if (detected.length > 0) return detected;
+  if (detected.length > 0) return withSharedCollapsed(detected, agents);
   const claude = selectable.find((agent) => agent.key === 'claude-code');
   if (claude) return [claude.key];
-  const universal = selectable.find((agent) => agent.universal);
-  return universal ? [universal.key] : [];
+  return keys.has(SHARED_AGENT_KEY) ? [SHARED_AGENT_KEY] : [];
 }
 
 export function InstallSheet({
@@ -166,7 +180,12 @@ export function InstallSheet({
     });
   }, [selectableAgents, selectedAgents, showAllAgents, lastAgents]);
 
-  const sharedAgents = visibleAgents.filter((agent) => agent.universal);
+  // The agents that read the shared directory, shown for information only.
+  const sharedReaders = visibleAgents.filter(
+    (agent) => agent.universal && agent.key !== SHARED_AGENT_KEY
+  );
+  const detectedReaders = sharedReaders.filter((agent) => agent.detected);
+  const showShared = sharedReaders.length > 0 || selectedAgents.has(SHARED_AGENT_KEY);
   const dedicatedAgents = visibleAgents.filter((agent) => !agent.universal);
   const sharedPath =
     targetScope === 'global'
@@ -190,6 +209,14 @@ export function InstallSheet({
           )
       ).size,
     [selectedAgents, agents, targetScope]
+  );
+
+  // The shared directory is one directory but serves every detected agent that
+  // reads it, so it counts as one agent each. With no detected reader it stays
+  // a single target.
+  const agentCount = [...selectedAgents].reduce(
+    (count, key) => count + (key === SHARED_AGENT_KEY ? Math.max(detectedReaders.length, 1) : 1),
+    0
   );
 
   const toggleSkill = (skill: SourceSkill) => {
@@ -225,8 +252,8 @@ export function InstallSheet({
   const canNext = selectedSkills.size > 0;
   const canInstall = selectedSkills.size > 0 && selectedAgents.size > 0;
 
-  const renderAgent = (agent: AgentInfo, showPath = true) => {
-    const path = showPath ? agentPath(agent, targetScope, projectPath) : null;
+  const renderAgent = (agent: AgentInfo) => {
+    const path = agentPath(agent, targetScope, projectPath);
     const disabled = targetScope === 'global' && !agent.supportsGlobal;
     return (
       <label
@@ -505,14 +532,53 @@ export function InstallSheet({
                 </div>
                 <p className="where-hint">{t('install.agentsHint')}</p>
 
-                {sharedAgents.length > 0 ? (
+                {showShared ? (
                   <div className="agent-group">
-                    <div className="agent-group-title">
-                      {t('install.universal')}
-                      {sharedPath ? <span className="agent-group-path mono">{sharedPath}</span> : null}
-                    </div>
-                    <div className="agent-list">
-                      {sharedAgents.map((agent) => renderAgent(agent, false))}
+                    <div className="agent-list agent-list--single">
+                      <label
+                        className={`agent-option ${
+                          selectedAgents.has(SHARED_AGENT_KEY) ? 'is-selected' : ''
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="option-input"
+                          checked={selectedAgents.has(SHARED_AGENT_KEY)}
+                          onChange={() => toggleAgent(SHARED_AGENT_KEY)}
+                        />
+                        <span className="option-box" aria-hidden>
+                          <CheckIcon size={13} />
+                        </span>
+                        <span className="agent-option-body">
+                          <span className="agent-option-line">
+                            <span className="agent-option-name">{t('install.universal')}</span>
+                            {detectedReaders.length > 0 ? (
+                              <span className="detected-badge">
+                                {t('install.sharedDetected', { n: detectedReaders.length })}
+                              </span>
+                            ) : (
+                              <span className="muted-badge">{t('install.notDetected')}</span>
+                            )}
+                          </span>
+                          {sharedPath ? (
+                            <span className="agent-path mono">{sharedPath}</span>
+                          ) : null}
+                          {sharedReaders.length > 0 ? (
+                            <span className="shared-readers">
+                              {sharedReaders.map((agent) => (
+                                <span
+                                  className={`agent-chip ${
+                                    agent.detected ? '' : 'agent-chip--absent'
+                                  }`}
+                                  key={agent.key}
+                                >
+                                  {agent.displayName}
+                                </span>
+                              ))}
+                            </span>
+                          ) : null}
+                        </span>
+                      </label>
                     </div>
                   </div>
                 ) : null}
@@ -536,9 +602,9 @@ export function InstallSheet({
                       ? t('unit.dirOne')
                       : t('unit.dirMany', { n: directoryCount })}
                     {' · '}
-                    {selectedAgents.size === 1
+                    {agentCount === 1
                       ? t('unit.agentOne')
-                      : t('unit.agentMany', { n: selectedAgents.size })}
+                      : t('unit.agentMany', { n: agentCount })}
                   </strong>
                 </div>
               </div>

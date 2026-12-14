@@ -97,6 +97,7 @@ UI state lives in `~/.skillsui/config.json` (locale, recent projects, active pro
 - Project: `<project>/<agent>/skills`, with `.agents/skills` canonical for universal agents; lock at `<project>/skills-lock.json`.
 - Global: `~/.agents/skills` and `~/<agent>/skills`; lock at `~/.agents/.skill-lock.json`.
 - Universal agents share the canonical `.agents/skills` even if their `globalSkillsDir` differs; dedicated agents get a symlink (or copy fallback). The install sheet's directory count and shared-path display rely on this distinction.
+- The install sheet offers the shared directory as **one option** that sends the CLI's `universal` key, with the agents that read it shown as informational chips. A checkbox per universal agent was redundant: every universal key writes the same files and the lock does not record agents. `lastAgents` from older versions may still hold specific universal keys; the sheet collapses them to `universal` when it opens.
 
 ### Portable packaging (`scripts/`)
 

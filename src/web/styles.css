@@ -1714,18 +1714,27 @@ button:disabled {
   color: var(--ink-faint);
 }
 
-.agent-group-path {
-  font-size: 10px;
-  color: var(--ink-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .agent-list {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
+}
+
+.agent-list--single {
+  grid-template-columns: 1fr;
+}
+
+.shared-readers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.agent-chip--absent {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-faint);
 }
 
 .agent-option {
