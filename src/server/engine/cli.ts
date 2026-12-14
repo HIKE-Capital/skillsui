@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import { engineCliPath } from '../paths.js';
+import { AGENT_ENV_KEYS } from './env.js';
 import { envWithGit, getGitInfo, type GitInfo } from './git.js';
 
 const ANSI_RE =
@@ -30,16 +31,7 @@ export interface CliResult {
 
 function sanitizedEnv(extra?: Record<string, string | undefined>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of [
-    'CLAUDECODE',
-    'CLAUDE_CODE_ENTRYPOINT',
-    'CLAUDE_CODE_SSE_PORT',
-    'CURSOR_AGENT',
-    'CURSOR_EXTENSION_HOST_ROLE',
-    'CURSOR_TRACE_ID',
-  ]) {
-    delete env[key];
-  }
+  for (const key of AGENT_ENV_KEYS) delete env[key];
   env.DISABLE_TELEMETRY = '1';
   env.DO_NOT_TRACK = '1';
   env.NO_COLOR = '1';

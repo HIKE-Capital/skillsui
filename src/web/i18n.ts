@@ -72,7 +72,7 @@ const zh = {
   'install.expand': '展开说明',
   'install.collapse': '收起说明',
   'install.modeStandard': 'Git 标准模式：安装后写入官方锁，可由 npx skills 更新',
-  'install.modeDirect': '直链模式：不需要 Git，由 Skillsui 记录和更新',
+  'install.modeDirect': '直链模式：不需要 Git，直接下载压缩包；同样写入官方锁，可由 npx skills 更新',
   'job.logs': '运行日志',
   'job.showLogs': '查看日志',
   'job.hideLogs': '隐藏日志',
@@ -218,7 +218,8 @@ const en: Record<MessageKey, string> = {
   'install.collapse': 'Hide details',
   'install.modeStandard':
     'Git standard mode: writes the official lock, so npx skills can update it',
-  'install.modeDirect': 'Direct mode: no Git needed; Skillsui records and updates it',
+  'install.modeDirect':
+    'Direct mode: no Git needed; downloads the tarball and still writes the official lock, so npx skills can update it',
   'job.logs': 'Logs',
   'job.showLogs': 'Show logs',
   'job.hideLogs': 'Hide logs',

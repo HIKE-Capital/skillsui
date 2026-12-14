@@ -66,23 +66,22 @@ export function engineRoot(): string {
   );
 }
 
-export function engineCliPath(): string {
+/** The `skills` package itself: the engine root is either it or a node_modules that contains it. */
+export function enginePackageDir(): string {
   const root = engineRoot();
-  const direct = join(root, 'bin', 'cli.mjs');
-  if (existsSync(direct)) return direct;
-  const nested = join(root, 'node_modules', 'skills', 'bin', 'cli.mjs');
-  if (existsSync(nested)) return nested;
-  throw new Error('找不到 skills CLI 入口文件。');
+  return existsSync(join(root, 'bin', 'cli.mjs')) ? root : join(root, 'node_modules', 'skills');
+}
+
+export function engineCliPath(): string {
+  const cli = join(enginePackageDir(), 'bin', 'cli.mjs');
+  if (!existsSync(cli)) throw new Error('找不到 skills CLI 入口文件。');
+  return cli;
 }
 
 export function engineVersion(): string {
   try {
-    const root = engineRoot();
-    const pkgPath = existsSync(join(root, 'package.json'))
-      ? join(root, 'package.json')
-      : join(root, 'node_modules', 'skills', 'package.json');
     const require = createRequire(import.meta.url);
-    const pkg = require(pkgPath) as { version?: string };
+    const pkg = require(join(enginePackageDir(), 'package.json')) as { version?: string };
     return pkg.version ?? 'unknown';
   } catch {
     return 'unknown';

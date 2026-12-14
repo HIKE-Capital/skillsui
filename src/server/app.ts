@@ -599,9 +599,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       }
     }
     if (Array.isArray(body.lastAgents)) {
-      patch.lastAgents = body.lastAgents.filter(
-        (key): key is string => typeof key === 'string' && agentExists(key)
-      );
+      patch.lastAgents = [];
+      for (const key of body.lastAgents) {
+        if (typeof key === 'string' && (await agentExists(key))) patch.lastAgents.push(key);
+      }
     }
     if (body.githubMode === 'auto' || body.githubMode === 'direct') {
       patch.githubMode = body.githubMode;

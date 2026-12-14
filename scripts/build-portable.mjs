@@ -24,8 +24,15 @@ import {
 } from './lib/stage.mjs';
 
 const ROOT = resolve('.');
-const APP_VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8')).version;
-const ENGINE_VERSION = '1.7.4';
+const PKG = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));
+const APP_VERSION = PKG.version;
+// The engine version is pinned once, in package.json. Upgrading it is a single
+// `npm install --save-exact skills@<version>`; nothing here needs to change.
+const ENGINE_VERSION = PKG.dependencies.skills;
+if (!/^\d+\.\d+\.\d+$/.test(ENGINE_VERSION)) {
+  console.error(`package.json must pin skills to an exact version (found "${ENGINE_VERSION}")`);
+  process.exit(1);
+}
 const CACHE = join(ROOT, '.cache');
 const RELEASE = join(ROOT, 'release');
 const NODE_CACHE = join(CACHE, 'node');
