@@ -4,7 +4,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-export const APP_VERSION = '0.1.1';
+export const APP_VERSION = '0.2.0';
 
 export function homeDir(): string {
   return homedir();
@@ -20,6 +20,11 @@ export function configPath(): string {
 
 export function githubStatePath(): string {
   return join(skillsuiHome(), 'github-installs.json');
+}
+
+/** Cache of the last `skills check` result per scope. */
+export function updateStatePath(): string {
+  return join(skillsuiHome(), 'updates.json');
 }
 
 export function runtimePath(): string {
@@ -66,23 +71,22 @@ export function engineRoot(): string {
   );
 }
 
-export function engineCliPath(): string {
+/** The `skills` package itself: the engine root is either it or a node_modules that contains it. */
+export function enginePackageDir(): string {
   const root = engineRoot();
-  const direct = join(root, 'bin', 'cli.mjs');
-  if (existsSync(direct)) return direct;
-  const nested = join(root, 'node_modules', 'skills', 'bin', 'cli.mjs');
-  if (existsSync(nested)) return nested;
-  throw new Error('找不到 skills CLI 入口文件。');
+  return existsSync(join(root, 'bin', 'cli.mjs')) ? root : join(root, 'node_modules', 'skills');
+}
+
+export function engineCliPath(): string {
+  const cli = join(enginePackageDir(), 'bin', 'cli.mjs');
+  if (!existsSync(cli)) throw new Error('找不到 skills CLI 入口文件。');
+  return cli;
 }
 
 export function engineVersion(): string {
   try {
-    const root = engineRoot();
-    const pkgPath = existsSync(join(root, 'package.json'))
-      ? join(root, 'package.json')
-      : join(root, 'node_modules', 'skills', 'package.json');
     const require = createRequire(import.meta.url);
-    const pkg = require(pkgPath) as { version?: string };
+    const pkg = require(join(enginePackageDir(), 'package.json')) as { version?: string };
     return pkg.version ?? 'unknown';
   } catch {
     return 'unknown';

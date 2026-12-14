@@ -38,6 +38,7 @@ import { listInstalledSkills } from './engine/list.js';
 import { githubIcon, siteIcon } from './engine/icons.js';
 import { installSkills, removeSkills, updateSkills } from './engine/operations.js';
 import { scanSource } from './engine/sources.js';
+import { updateStatus } from './engine/update-check.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -360,6 +361,17 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     return { scope, projectPath, skills: result.skills };
   });
 
+  // Cached `skills check` results for every scope in the sidebar. Reading
+  // starts a background check for any scope whose result is stale.
+  app.get('/api/updates', async () => {
+    const config = loadConfig();
+    const scopes: Array<[Scope, string | null]> = [['global', null]];
+    for (const project of config.recentProjects) {
+      if (isProjectDir(project.path)) scopes.push(['project', project.path]);
+    }
+    return { scopes: scopes.map(([scope, path]) => updateStatus(scope, path)) };
+  });
+
   // Icons revalidate on every render (no-cache + ETag): after an install
   // invalidates the server cache, the browser must be able to see the change
   // immediately instead of serving its own copy for a day. Loopback round
@@ -599,9 +611,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       }
     }
     if (Array.isArray(body.lastAgents)) {
-      patch.lastAgents = body.lastAgents.filter(
-        (key): key is string => typeof key === 'string' && agentExists(key)
-      );
+      patch.lastAgents = [];
+      for (const key of body.lastAgents) {
+        if (typeof key === 'string' && (await agentExists(key))) patch.lastAgents.push(key);
+      }
     }
     if (body.githubMode === 'auto' || body.githubMode === 'direct') {
       patch.githubMode = body.githubMode;

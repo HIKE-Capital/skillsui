@@ -11,6 +11,7 @@ import type {
   Scope,
   SettingsRequest,
   SourceScan,
+  UpdateCheckStatus,
   UpdateRequest,
 } from '../shared/types.js';
 
@@ -85,6 +86,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ input, scope, projectPath }),
     }),
+  updates: () => request<{ scopes: UpdateCheckStatus[] }>('/api/updates'),
   install: (body: InstallRequest) =>
     request<{ jobId: string }>('/api/install', {
       method: 'POST',

@@ -21,10 +21,12 @@ import { skillsuiHome } from '../paths.js';
 import { agentExists } from './agent-service.js';
 import { runCli, type CliResult } from './cli.js';
 import { getGitInfo } from './git.js';
+import { fetchHttpMeta } from './http-meta.js';
 import { invalidateIconForSource } from './icons.js';
 import type { JobContext } from './jobs.js';
 import { listInstalledSkills } from './list.js';
 import { parseGithubInput, standardGithubSource } from './sources.js';
+import { invalidateUpdateCheck, noteRemoved, noteUpdated } from './update-check.js';
 
 function requireProject(scope: Scope, projectPath: string | null): string | null {
   if (scope === 'global') return null;
@@ -45,7 +47,7 @@ function scopeArgs(scope: Scope, mode: 'add' | 'update' | 'check' = 'add'): stri
   return ['-p'];
 }
 
-function validateInstall(request: InstallRequest): void {
+async function validateInstall(request: InstallRequest): Promise<void> {
   requireProject(request.scope, request.projectPath);
   if (!request.skills || request.skills.length === 0) {
     throw new AppError('NO_SKILLS_SELECTED', '请至少选择一个 skill。');
@@ -54,7 +56,7 @@ function validateInstall(request: InstallRequest): void {
     throw new AppError('NO_AGENTS_SELECTED', '请至少选择一个 agent。');
   }
   for (const key of request.agents) {
-    if (!agentExists(key)) {
+    if (!(await agentExists(key))) {
       throw new AppError('UNKNOWN_AGENT', `未知的 agent：${key}`);
     }
   }
@@ -117,7 +119,7 @@ export async function installSkills(
   request: InstallRequest,
   ctx: JobContext
 ): Promise<InstallOutcome> {
-  validateInstall(request);
+  await validateInstall(request);
   const projectPath = requireProject(request.scope, request.projectPath);
   const directSource = sourceForInstall(request);
   if (!directSource) throw new AppError('INVALID_SOURCE', '来源地址为空。');
@@ -164,17 +166,21 @@ export async function installSkills(
   const listed = await listInstalledSkills(request.scope, projectPath);
   const installedNames = new Set(listed.skills.map((skill) => skill.name));
   const installed = request.skills.filter((name) => installedNames.has(name));
+  // A lock `source` means the official CLI owns the skill. Since skills 1.8.0
+  // that includes direct downloads, so a Skillsui record is only needed for
+  // installs the CLI does not lock (made by an older engine).
+  const lockOwned = new Set(listed.skills.filter((skill) => skill.source).map((skill) => skill.name));
+  const unlocked = installed.filter((name) => !lockOwned.has(name));
 
-  if (usedStandard) {
-    // The official CLI wrote a lock entry; drop any stale Skillsui record so
-    // the lock stays the single source of truth.
-    for (const name of installed) {
-      removeGithubInstall(makeGithubId(request.scope, projectPath, name));
-    }
-  } else if ((request.kind === 'github' || request.kind === 'http') && installed.length > 0) {
+  // Drop any stale Skillsui record so the lock stays the single source of truth.
+  for (const name of installed) {
+    if (lockOwned.has(name)) removeGithubInstall(makeGithubId(request.scope, projectPath, name));
+  }
+
+  if (!usedStandard && (request.kind === 'github' || request.kind === 'http') && unlocked.length > 0) {
     const meta = await fetchHttpMeta(directSource);
     const now = new Date().toISOString();
-    for (const name of installed) {
+    for (const name of unlocked) {
       const id = makeGithubId(request.scope, projectPath, name);
       const existing = getGithubInstall(id);
       upsertGithubInstall({
@@ -201,25 +207,6 @@ export async function installSkills(
   }
 
   return { installed, source, scope: request.scope };
-}
-
-async function fetchHttpMeta(
-  url: string
-): Promise<{ etag: string | null; lastModified: string | null }> {
-  try {
-    const response = await fetch(url, {
-      method: 'HEAD',
-      signal: AbortSignal.timeout(15_000),
-      headers: { 'User-Agent': 'skillsui/0.1' },
-    });
-    if (!response.ok) return { etag: null, lastModified: null };
-    return {
-      etag: response.headers.get('etag'),
-      lastModified: response.headers.get('last-modified'),
-    };
-  } catch {
-    return { etag: null, lastModified: null };
-  }
 }
 
 export interface RemoveOutcome {
@@ -273,6 +260,7 @@ export async function removeSkills(
       result.combined.slice(-8000)
     );
   }
+  noteRemoved(request.scope, projectPath, removed);
   return { removed, failed };
 }
 
@@ -448,7 +436,20 @@ export async function updateSkills(
     const http = await updateHttpRecords(records, ctx, await standardGithubActive());
     updated.push(...http.updated);
     failed.push(...http.failed);
+
+    // A re-added record may now be locked by the CLI (direct downloads are
+    // locked since skills 1.8.0); the lock then owns it.
+    const after = await listInstalledSkills(request.scope, projectPath);
+    const lockedAfter = new Set(after.skills.filter((skill) => skill.source).map((skill) => skill.name));
+    for (const record of listGithubInstalls(request.scope, projectPath)) {
+      if (lockedAfter.has(record.name)) removeGithubInstall(record.id);
+    }
   }
+
+  // Keep the cached "can be updated" list honest. After a failure the list may
+  // be wrong either way, so let the next read check the scope again.
+  if (failed.length > 0) invalidateUpdateCheck(request.scope, projectPath);
+  else noteUpdated(request.scope, projectPath, updated);
 
   return { updated, failed };
 }

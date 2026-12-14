@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { buildApp, startServer } from './app.js';
 import { addRecentProject } from './config.js';
+import { sanitizeProcessEnv } from './engine/env.js';
 import { DEV_PORT } from '../shared/dev.js';
 import { APP_VERSION, ensureSkillsuiHome, logsDir, runtimePath } from './paths.js';
 
@@ -172,6 +173,7 @@ async function main(): Promise<void> {
   }
 
   ensureSkillsuiHome();
+  sanitizeProcessEnv();
   const dev = args.dev || process.env.SKILLSUI_DEV === '1';
   const noOpen = args.noOpen || process.env.SKILLSUI_NO_OPEN === '1';
   writeServerLog(`starting v${APP_VERSION} node ${process.versions.node} platform ${process.platform}`);

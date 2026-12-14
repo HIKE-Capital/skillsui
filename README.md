@@ -27,10 +27,11 @@
 
 ## 关键设计
 
-- **不重写安装逻辑**：捆绑官方 [`skills`](https://github.com/vercel-labs/skills) `1.7.4`，安装/卸载/更新通过它执行，行为与 CLI 保持一致。
+- **不重写安装逻辑**：捆绑官方 [`skills`](https://github.com/vercel-labs/skills) `1.11.0`，安装/卸载/更新通过它执行，行为与 CLI 保持一致。
 - **GitHub 双模式**：检测到 Git 时用 `owner/repo` 让官方 CLI 走 `git clone`，写入官方锁文件，`npx skills check/update` 可以直接管理；没有 Git（或设置里选了“始终直链”）时回退到 `codeload.github.com/.../tar.gz`，由 Skillsui 记录来源与 ETag。标准模式失败时也会自动回退直链，避免“有 Git 反而更容易失败”。
 - **官方锁文件只读**：项目 `skills-lock.json`、全局 `~/.agents/.skill-lock.json` 由官方 CLI 维护，Skillsui 不直接改写。
-- **直链模式元数据**：官方 CLI 对直链下载不写锁文件，因此 Skillsui 在 `~/.skillsui/github-installs.json` 记录来源、ETag、agent、scope，用于更新与卸载。标准模式成功后，同一 skill 的旧记录会被删除，以官方锁为准。
+- **直链模式元数据**：1.8.0 之前的引擎对直链下载不写锁文件，Skillsui 会在 `~/.skillsui/github-installs.json` 记录来源、ETag、agent、scope 用于更新。现在直链下载同样写入官方锁文件，新安装不再产生这类记录；旧记录在更新后自动清除，以官方锁为准。
+- **自动检查更新**：全局和每个项目超过 24 小时没检查时，会在后台自动跑一次 `skills check`（只报告，不安装）；侧边栏和"全部更新"按钮上用角标显示可更新的 skill 数量。
 - **本地优先**：服务只监听 `127.0.0.1`，随机端口 + 随机 token + HttpOnly cookie；遥测关闭；不执行 skill 内容。
 
 ## 开发
@@ -97,7 +98,7 @@ release/               便携包产物（历史遗留）
 ## 第三方
 
 - [`skills`](https://github.com/vercel-labs/skills) — MIT，Skillsui 捆绑其 CLI 作为执行引擎。
-- Agent 路径表派生自 `skills` 的 `src/agents.ts`（MIT），许可证文本见 `THIRD_PARTY_LICENSES/skills-LICENSE.txt`。
+- Agent 列表与检测在运行时取自 `skills` 的官方接口，不拷贝上游源码；许可证文本见 `THIRD_PARTY_LICENSES/skills-LICENSE.txt`。
 - Node.js — 其许可证随安装包一起分发在 `licenses/` 中。
 
 ## 许可证

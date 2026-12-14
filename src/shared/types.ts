@@ -88,6 +88,24 @@ export interface UpdateOutcome {
   failed: Array<{ name: string; error: string }>;
 }
 
+/** Result of the last `skills check` for one scope. */
+export interface UpdateCheckStatus {
+  scope: Scope;
+  projectPath: string | null;
+  /** When the scope was last checked, or null if never. */
+  checkedAt: string | null;
+  /** A check is running, or was just started for this request. */
+  checking: boolean;
+  /** Names of installed skills with an available update. */
+  outdated: string[];
+  error: string | null;
+}
+
+/** Key of a scope in an update-status map; mirrors the server's `scopeKey`. */
+export function updateScopeKey(scope: Scope, projectPath: string | null): string {
+  return scope === 'global' ? 'global' : `project:${projectPath ?? ''}`;
+}
+
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface JobLogLine {

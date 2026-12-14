@@ -5,6 +5,11 @@ import {
   parseGithubInput,
   standardGithubSource,
 } from '../src/server/engine/sources.js';
+import {
+  CHECK_INTERVAL_MS,
+  isCheckStale,
+  parseCheckOutput,
+} from '../src/server/engine/update-check.js';
 
 describe('parseAvailableSkills', () => {
   it('parses names and indented descriptions from the CLI list block', () => {
@@ -156,5 +161,53 @@ describe('classifySource', () => {
     expect(() => classifySource('https://gitlab.com/acme/skills.git')).toThrow(
       /git 协议/
     );
+  });
+});
+
+describe('parseCheckOutput', () => {
+  it('reads outdated skill names from the check output', () => {
+    const output = [
+      'Checking for skill updates…',
+      'Checking 2 skill(s)…',
+      '│',
+      '◇  Downloaded 1 source',
+      'Checking skills from source: https://codeload.github.com/acme/skills/tar.gz/HEAD',
+      '↑ alpha has an update',
+      '  Repository changes: https://github.com/acme/skills/compare/abc...def',
+      '↑ beta-skill has an update',
+      '',
+      '2 skill(s) can be updated; run npx skills update to install',
+      '',
+    ].join('\n');
+    expect(parseCheckOutput(output)).toEqual(['alpha', 'beta-skill']);
+  });
+
+  it('returns nothing when everything is up to date', () => {
+    const output = 'Checking for skill updates…\n\n✓ All project skills are up to date\n';
+    expect(parseCheckOutput(output)).toEqual([]);
+  });
+
+  it('ignores local-change reports and repeated names', () => {
+    const output = [
+      '↑ alpha has an update',
+      '↑ alpha has an update',
+      'alpha has local changes',
+      '1 skill(s) differ from skills-lock.json',
+    ].join('\n');
+    expect(parseCheckOutput(output)).toEqual(['alpha']);
+  });
+});
+
+describe('isCheckStale', () => {
+  it('is stale when never checked, unparsable, or older than the interval', () => {
+    const now = Date.parse('2026-12-14T12:00:00Z');
+    expect(isCheckStale(null, now)).toBe(true);
+    expect(isCheckStale({ checkedAt: 'not a date' }, now)).toBe(true);
+    expect(isCheckStale({ checkedAt: new Date(now - CHECK_INTERVAL_MS).toISOString() }, now)).toBe(
+      true
+    );
+    expect(
+      isCheckStale({ checkedAt: new Date(now - CHECK_INTERVAL_MS + 1000).toISOString() }, now)
+    ).toBe(false);
   });
 });

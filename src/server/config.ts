@@ -38,7 +38,7 @@ export function defaultConfig(): AppConfig {
   };
 }
 
-function readJson<T>(path: string, fallback: T): T {
+export function readJson<T>(path: string, fallback: T): T {
   try {
     if (!existsSync(path)) return fallback;
     return JSON.parse(readFileSync(path, 'utf-8')) as T;
@@ -52,7 +52,7 @@ function readJson<T>(path: string, fallback: T): T {
   }
 }
 
-function writeJsonAtomic(path: string, value: unknown): void {
+export function writeJsonAtomic(path: string, value: unknown): void {
   ensureSkillsuiHome();
   const tmp = `${path}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf-8');

@@ -8,7 +8,7 @@ import {
   scopeKey,
 } from '../config.js';
 import { skillsuiHome } from '../paths.js';
-import { agents } from './agents.js';
+import { agentKeysByDisplayName } from './agent-service.js';
 import { runCliCapture } from './cli.js';
 
 interface RawListEntry {
@@ -103,14 +103,6 @@ function readGlobalLockTimestamps(): Record<string, LockTimestamps> {
   }
 }
 
-function reverseAgentNames(): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const [key, config] of Object.entries(agents)) {
-    map.set(config.displayName.toLowerCase(), key);
-  }
-  return map;
-}
-
 export interface ListResult {
   skills: InstalledSkill[];
   warnings: string[];
@@ -139,7 +131,7 @@ export async function listInstalledSkills(
   const metadata = listGithubInstalls(scope, projectPath);
   const metadataByName = new Map(metadata.map((record) => [record.name, record]));
   const lockTimestamps = scope === 'global' ? readGlobalLockTimestamps() : {};
-  const agentNameToKey = reverseAgentNames();
+  const agentNameToKey = await agentKeysByDisplayName();
 
   const skills = raw.map((entry): InstalledSkill => {
     const record = metadataByName.get(entry.name);
@@ -149,7 +141,8 @@ export async function listInstalledSkills(
 
     // The official lock always wins. A Skillsui record for the same skill is
     // stale (for example after a tarball install was upgraded to the standard
-    // Git flow) and must not drive updates.
+    // Git flow, or re-added by an engine that locks direct downloads) and must
+    // not drive updates.
     const lockManaged = !!entry.source;
     const managedBy: InstalledSkill['managedBy'] = lockManaged
       ? 'cli'
