@@ -31,6 +31,7 @@
 - **GitHub 双模式**：检测到 Git 时用 `owner/repo` 让官方 CLI 走 `git clone`，写入官方锁文件，`npx skills check/update` 可以直接管理；没有 Git（或设置里选了“始终直链”）时回退到 `codeload.github.com/.../tar.gz`，由 Skillsui 记录来源与 ETag。标准模式失败时也会自动回退直链，避免“有 Git 反而更容易失败”。
 - **官方锁文件只读**：项目 `skills-lock.json`、全局 `~/.agents/.skill-lock.json` 由官方 CLI 维护，Skillsui 不直接改写。
 - **直链模式元数据**：1.8.0 之前的引擎对直链下载不写锁文件，Skillsui 会在 `~/.skillsui/github-installs.json` 记录来源、ETag、agent、scope 用于更新。现在直链下载同样写入官方锁文件，新安装不再产生这类记录；旧记录在更新后自动清除，以官方锁为准。
+- **自动检查更新**：全局和每个项目超过 24 小时没检查时，会在后台自动跑一次 `skills check`（只报告，不安装）；侧边栏和"全部更新"按钮上用角标显示可更新的 skill 数量。
 - **本地优先**：服务只监听 `127.0.0.1`，随机端口 + 随机 token + HttpOnly cookie；遥测关闭；不执行 skill 内容。
 
 ## 开发

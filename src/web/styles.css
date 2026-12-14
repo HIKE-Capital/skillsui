@@ -252,6 +252,28 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
+/* Number of skills with an available update in a scope. */
+.rail-badge,
+.btn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--jade);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* In the row's third column, clear of the remove button at the right edge. */
+.rail-project .rail-badge {
+  margin-right: 22px;
+}
+
 
 .rail-section {
   margin: 22px 8px 8px;
@@ -285,7 +307,7 @@ button:disabled {
 .rail-project {
   position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-columns: 18px minmax(0, 1fr) auto;
   gap: 9px;
   align-items: center;
   width: 100%;

@@ -21,10 +21,12 @@ import { skillsuiHome } from '../paths.js';
 import { agentExists } from './agent-service.js';
 import { runCli, type CliResult } from './cli.js';
 import { getGitInfo } from './git.js';
+import { fetchHttpMeta } from './http-meta.js';
 import { invalidateIconForSource } from './icons.js';
 import type { JobContext } from './jobs.js';
 import { listInstalledSkills } from './list.js';
 import { parseGithubInput, standardGithubSource } from './sources.js';
+import { invalidateUpdateCheck, noteRemoved, noteUpdated } from './update-check.js';
 
 function requireProject(scope: Scope, projectPath: string | null): string | null {
   if (scope === 'global') return null;
@@ -207,25 +209,6 @@ export async function installSkills(
   return { installed, source, scope: request.scope };
 }
 
-async function fetchHttpMeta(
-  url: string
-): Promise<{ etag: string | null; lastModified: string | null }> {
-  try {
-    const response = await fetch(url, {
-      method: 'HEAD',
-      signal: AbortSignal.timeout(15_000),
-      headers: { 'User-Agent': 'skillsui/0.1' },
-    });
-    if (!response.ok) return { etag: null, lastModified: null };
-    return {
-      etag: response.headers.get('etag'),
-      lastModified: response.headers.get('last-modified'),
-    };
-  } catch {
-    return { etag: null, lastModified: null };
-  }
-}
-
 export interface RemoveOutcome {
   removed: string[];
   failed: string[];
@@ -277,6 +260,7 @@ export async function removeSkills(
       result.combined.slice(-8000)
     );
   }
+  noteRemoved(request.scope, projectPath, removed);
   return { removed, failed };
 }
 
@@ -461,6 +445,11 @@ export async function updateSkills(
       if (lockedAfter.has(record.name)) removeGithubInstall(record.id);
     }
   }
+
+  // Keep the cached "can be updated" list honest. After a failure the list may
+  // be wrong either way, so let the next read check the scope again.
+  if (failed.length > 0) invalidateUpdateCheck(request.scope, projectPath);
+  else noteUpdated(request.scope, projectPath, updated);
 
   return { updated, failed };
 }

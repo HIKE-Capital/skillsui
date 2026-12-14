@@ -5,7 +5,9 @@ import type {
   JobSnapshot,
   RecentProject,
   SourceScan,
+  UpdateCheckStatus,
 } from '../shared/types.js';
+import { updateScopeKey } from '../shared/types.js';
 import { api, ApiError, subscribeJob, UnauthorizedError } from './api.js';
 import { AddProjectDialog } from './components/AddProjectDialog.js';
 import { InstallSheet, type InstallSelection } from './components/InstallSheet.js';
@@ -91,6 +93,7 @@ export function App() {
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [skillsError, setSkillsError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [updates, setUpdates] = useState<Record<string, UpdateCheckStatus>>({});
 
   const [sourceInput, setSourceInput] = useState('');
   const [scan, setScan] = useState<SourceScan | null>(null);
@@ -179,6 +182,36 @@ export function App() {
     void loadSkills();
   }, [bootstrap?.scope, bootstrap?.projectPath, loadSkills]);
 
+  const loadUpdates = useCallback(async () => {
+    try {
+      const result = await api.updates();
+      const next: Record<string, UpdateCheckStatus> = {};
+      for (const status of result.scopes) {
+        next[updateScopeKey(status.scope, status.projectPath)] = status;
+      }
+      setUpdates(next);
+    } catch {
+      // Not worth surfacing: the badge is advisory and the next poll retries.
+    }
+  }, []);
+
+  // Every scope in the sidebar, so the badges are populated on load.
+  useEffect(() => {
+    if (!bootstrap) return;
+    void loadUpdates();
+  }, [bootstrap?.projects, loadUpdates]);
+
+  const checkingUpdates = useMemo(
+    () => Object.values(updates).some((status) => status.checking),
+    [updates]
+  );
+
+  useEffect(() => {
+    if (!checkingUpdates) return;
+    const timer = window.setTimeout(() => void loadUpdates(), 2500);
+    return () => window.clearTimeout(timer);
+  }, [checkingUpdates, loadUpdates]);
+
   useEffect(() => {
     return () => {
       unsubscribeRef.current?.();
@@ -190,6 +223,7 @@ export function App() {
       if (finishedJobs.current.has(finished.id)) return;
       finishedJobs.current.add(finished.id);
       void loadSkills();
+      void loadUpdates();
 
       if (finished.type === 'install') {
         if (finished.status === 'succeeded') {
@@ -231,7 +265,7 @@ export function App() {
         showToast('error', finished.error ?? translate(locale, 'job.failed'));
       }
     },
-    [loadSkills, locale, showToast]
+    [loadSkills, loadUpdates, locale, showToast]
   );
 
   const attachJob = useCallback(
@@ -491,6 +525,7 @@ export function App() {
 
   const pageTitle = scope === 'global' ? t('nav.global') : (currentProject?.name ?? t('nav.projects'));
   const pageSub = scope === 'global' ? t('nav.globalHint') : (projectPath ?? t('scope.projectHint'));
+  const activeUpdates = updates[updateScopeKey(scope, projectPath)]?.outdated.length ?? 0;
 
   return (
     <div className="app">
@@ -500,6 +535,7 @@ export function App() {
         scope={scope}
         projectPath={projectPath}
         agents={bootstrap.agents}
+        updates={updates}
         engineVersion={bootstrap.engineVersion}
         version={bootstrap.version}
         onSelectGlobal={() => void selectGlobal()}
@@ -524,6 +560,11 @@ export function App() {
             >
               <RefreshIcon size={16} />
               {t('actions.updateAll')}
+              {activeUpdates > 0 ? (
+                <span className="btn-badge" title={t('updates.available', { n: activeUpdates })}>
+                  {activeUpdates}
+                </span>
+              ) : null}
             </button>
           </div>
         </header>

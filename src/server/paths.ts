@@ -22,6 +22,11 @@ export function githubStatePath(): string {
   return join(skillsuiHome(), 'github-installs.json');
 }
 
+/** Cache of the last `skills check` result per scope. */
+export function updateStatePath(): string {
+  return join(skillsuiHome(), 'updates.json');
+}
+
 export function runtimePath(): string {
   return join(skillsuiHome(), 'runtime.json');
 }

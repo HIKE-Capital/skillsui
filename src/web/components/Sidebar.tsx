@@ -1,4 +1,5 @@
-import type { AgentInfo, RecentProject, Scope } from '../../shared/types.js';
+import type { AgentInfo, RecentProject, Scope, UpdateCheckStatus } from '../../shared/types.js';
+import { updateScopeKey } from '../../shared/types.js';
 import type { Translate } from '../i18n.js';
 import {
   FolderIcon,
@@ -16,6 +17,8 @@ interface SidebarProps {
   scope: Scope;
   projectPath: string | null;
   agents: AgentInfo[];
+  /** Last update check per scope key; scopes with updates get a count badge. */
+  updates: Record<string, UpdateCheckStatus>;
   engineVersion: string;
   version: string;
   onSelectGlobal: () => void;
@@ -35,6 +38,7 @@ export function Sidebar({
   scope,
   projectPath,
   agents,
+  updates,
   engineVersion,
   version,
   onSelectGlobal,
@@ -43,6 +47,7 @@ export function Sidebar({
   onRemoveProject,
   onOpenSettings,
 }: SidebarProps) {
+  const globalUpdates = updates.global?.outdated.length ?? 0;
   return (
     <aside className="rail">
       <div className="rail-head">
@@ -61,6 +66,11 @@ export function Sidebar({
             <span className="rail-scope-title">{t('nav.global')}</span>
             <span className="rail-scope-hint">{t('nav.globalHint')}</span>
           </span>
+          {globalUpdates > 0 ? (
+            <span className="rail-badge" title={t('updates.available', { n: globalUpdates })}>
+              {globalUpdates}
+            </span>
+          ) : null}
         </button>
 
         <div className="rail-section">
@@ -73,6 +83,8 @@ export function Sidebar({
           ) : (
             projects.map((project) => {
               const active = scope === 'project' && projectPath === project.path;
+              const projectUpdates =
+                updates[updateScopeKey('project', project.path)]?.outdated.length ?? 0;
               return (
                 <div key={project.path} className={`rail-project-wrap ${active ? 'is-active' : ''}`}>
                   <button
@@ -86,6 +98,14 @@ export function Sidebar({
                       <span className="rail-project-name">{projectLabel(project)}</span>
                       <span className="rail-project-path">{project.path}</span>
                     </span>
+                    {projectUpdates > 0 ? (
+                      <span
+                        className="rail-badge"
+                        title={t('updates.available', { n: projectUpdates })}
+                      >
+                        {projectUpdates}
+                      </span>
+                    ) : null}
                   </button>
                   <button
                     type="button"

@@ -38,6 +38,7 @@ import { listInstalledSkills } from './engine/list.js';
 import { githubIcon, siteIcon } from './engine/icons.js';
 import { installSkills, removeSkills, updateSkills } from './engine/operations.js';
 import { scanSource } from './engine/sources.js';
+import { updateStatus } from './engine/update-check.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -358,6 +359,17 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const projectPath = scope === 'project' ? normalizeProject(scope, query.project) : null;
     const result = await listInstalledSkills(scope, projectPath);
     return { scope, projectPath, skills: result.skills };
+  });
+
+  // Cached `skills check` results for every scope in the sidebar. Reading
+  // starts a background check for any scope whose result is stale.
+  app.get('/api/updates', async () => {
+    const config = loadConfig();
+    const scopes: Array<[Scope, string | null]> = [['global', null]];
+    for (const project of config.recentProjects) {
+      if (isProjectDir(project.path)) scopes.push(['project', project.path]);
+    }
+    return { scopes: scopes.map(([scope, path]) => updateStatus(scope, path)) };
   });
 
   // Icons revalidate on every render (no-cache + ETag): after an install

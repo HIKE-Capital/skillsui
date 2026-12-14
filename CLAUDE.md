@@ -81,6 +81,7 @@ Browser -> Fastify /api -> serial job queue -> skills CLI -> agent skill dirs + 
 - `sources.ts` classifies input as well-known, GitHub, or direct HTTP. It fetches `/.well-known/agent-skills/index.json` natively, builds both the standard `owner/repo` source (`standardGithubSource`) and the `codeload.github.com/<owner>/<repo>/tar.gz/<ref>` fallback, and parses the CLI's human-readable `add --list` output for GitHub/direct sources; skill lines are recognized as kebab-case slugs — group headers from nested repos (e.g. anthropics/skills) become `SourceSkill.group` for sticky section labels in the install picker. Parsing is pinned to `skills@1.11.0` output (`add --list --json` is rejected by the CLI, so the text output stays).
 - `operations.ts` performs mutations through `runCli` (`add`, `remove`, `update`) and handles the two tracking models below. GitHub installs use the standard flow when Git is available and `config.githubMode` is not `direct`; Git-specific failures retry once with the tarball URL, and standard updates delete the stale Skillsui record so the official lock takes over.
 - `list.ts` reads `skills list --json`, overlays `github-installs.json`, reads descriptions from each installed `SKILL.md`, and adds global lock timestamps.
+- `update-check.ts` runs `skills check` per scope in the background (at most two at a time) when the cached result in `updates.json` is older than `CHECK_INTERVAL_MS` (24h) and parses the outdated names from its text output. `operations.ts` keeps the cached list honest after update/remove and invalidates it after a failed update. The state is cached in memory, so editing `updates.json` by hand needs a server restart to take effect.
 
 ### Two kinds of installs (important)
 
@@ -91,7 +92,7 @@ Browser -> Fastify /api -> serial job queue -> skills CLI -> agent skill dirs + 
 
 Do not write the official lock files directly. They are owned by the CLI.
 
-UI state lives in `~/.skillsui/config.json` (locale, recent projects, active project, last agents); GitHub tracking lives in `~/.skillsui/github-installs.json`. `runtime.json` and `logs/` are transient.
+UI state lives in `~/.skillsui/config.json` (locale, recent projects, active project, last agents); GitHub tracking lives in `~/.skillsui/github-installs.json`; cached update-check results live in `~/.skillsui/updates.json`. `runtime.json` and `logs/` are transient.
 
 ### Scopes and agent directories
 
@@ -118,7 +119,7 @@ UI state lives in `~/.skillsui/config.json` (locale, recent projects, active pro
 - GitHub mode is **public repositories only**. With Git it uses the official clone flow; without Git it falls back to HTTPS tarballs and is app-managed. GitLab, Azure, and arbitrary git URLs are out of scope.
 - The UI is intentionally core-only: install, remove, update, list, multi-agent, global/project, multi-project. No `find`, `init`, `sync`, or SKILL.md preview.
 - The product name is **Skillsui** (UI not capitalized). The UI is desktop-only — the mobile responsive layout was removed; the Electron window floors at 840×620 (sized to the install modal). There is no in-app quit button anywhere: closing the window/tab is the quit gesture.
-- The topbar exposes a single **全部更新** action; every installed row has an icon-only **更新** button, and each source group header has a delete-all button plus a link to the source site (GitHub repo or domain, with hardcoded landing pages for a couple of hosts in `src/shared/sourcePages.ts`). There is no "check for updates" feature: `skills@1.7.4` routes `check` to the same `runUpdate()` as `update`, so a "check" button would install updates — `/api/check-updates` and the check code were removed for this reason. Row action buttons are hover-only.
+- The topbar exposes a single **全部更新** action; every installed row has an icon-only **更新** button, and each source group header has a delete-all button plus a link to the source site (GitHub repo or domain, with hardcoded landing pages for a couple of hosts in `src/shared/sourcePages.ts`). Update checks are automatic, not a button: `GET /api/updates` returns the cached `skills check` result for every scope in the sidebar and starts a background check for scopes whose result is older than 24 hours; the sidebar entries and the **全部更新** button show the count of updatable skills. `skills check` reports without installing (since 1.7.5; in 1.7.4 it ran the update), so this is safe. It has no JSON output, so `update-check.ts` parses its `↑ <name> has an update` lines. Row action buttons are hover-only.
 - Job dialogs: terminal states show only the summary block (the status pill is for queued/running); remove confirmations are warning-only — no agent chips, skill lists, or paths.
 - UI is bilingual (`zh-CN` default via system locale, English toggle); server error strings are Chinese. Row icons come from the server-side icon cache; the browser never fetches source hosts directly.
 - Loopback-only, token-authenticated, no telemetry. Never use `--agent '*'`; pass explicit agent keys.
@@ -129,6 +130,7 @@ UI state lives in `~/.skillsui/config.json` (locale, recent projects, active pro
 - Unit tests live in `tests/` and currently cover source classification and the `add --list` parser. `vitest.config.ts` deliberately points at the repo root (the Vite root is `src/web`).
 - End-to-end acceptance is manual: run the built server with a temporary `SKILLSUI_HOME`, read `runtime.json` for the port/token, exercise install/update/remove, and quit via `POST /api/quit`. For global-write tests, also override `HOME` to a temp directory and create `.claude`/`.codex` so detection has something to find.
 - To verify standard GitHub installs, check that `<project>/skills-lock.json` gained an entry and `github-installs.json` stayed empty; `npx skills check` should see it. Force direct mode with `githubMode: direct` in the temp config, or point `SKILLSUI_GIT` at a fake Git that fails clone to exercise the automatic fallback. Direct mode also writes a lock entry (`sourceType: download`) and no Skillsui record.
+- To exercise the update check end to end, serve a `.tar.gz` skill over local HTTP, install it through `/api/install`, repack it, age `updates.json` and restart the server, then read `/api/updates`: the scope reports the skill as outdated without installing it, and `POST /api/update` clears the list.
 - The portable macOS bundle can be verified with `codesign --verify --deep --strict`; launch it with `SKILLSUI_NO_OPEN=1` and probe `/api/health`.
 - There is no CI configuration in this repository.
 
